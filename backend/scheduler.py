@@ -1,8 +1,11 @@
 from collections import deque
+import logging
 import threading
 from typing import Deque
 
 from backend import queue_store
+
+LOGGER = logging.getLogger(__name__)
 
 
 class JobScheduler:
@@ -65,12 +68,27 @@ class JobScheduler:
             ).start()
 
     def _run_job(self, job_id: str, settings, storage) -> None:
-        from backend.translator import run_translation_job
-
         try:
+            from backend.translator import run_translation_job
+
             run_translation_job(settings, storage, job_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            LOGGER.exception("job %s crashed before completion", job_id)
+            try:
+                from backend.events import EVENT_STORE
+                from backend.jobs import get_job_by_id
+                from backend.jobs import update_job_status
+
+                record = get_job_by_id(settings, job_id)
+                if record is not None and record.status not in (
+                    "finished",
+                    "failed",
+                    "canceled",
+                ):
+                    update_job_status(settings, job_id, "failed", error=str(exc))
+                    EVENT_STORE.append_event(job_id, "error", {"error": str(exc)})
+            except Exception:
+                LOGGER.exception("failed to persist crash state for job %s", job_id)
         finally:
             self._mark_done(job_id, settings, storage)
 
