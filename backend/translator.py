@@ -148,6 +148,7 @@ def _build_translator(
     lang_in: str,
     lang_out: str,
     credentials: dict[str, Any],
+    ignore_cache: bool = False,
 ) -> OpenAITranslator:
     if channel_id not in _OPENAI_COMPATIBLE_CHANNELS:
         raise ValueError("unsupported channel")
@@ -164,7 +165,7 @@ def _build_translator(
         model=model,
         base_url=base_url,
         api_key=api_key,
-        ignore_cache=False,
+        ignore_cache=ignore_cache,
     )
 
     if channel_id == "ali-qwen-translation":
@@ -350,6 +351,7 @@ def run_translation_job(
                 lang_in=lang_in,
                 lang_out=lang_out,
                 credentials=credentials,
+                ignore_cache=_bool_value(options.get("ignore_cache"), False),
             )
             config = _prepare_config(
                 job_dir=job_dir,

@@ -1,7 +1,12 @@
 import json
 from datetime import datetime
-from zoneinfo import ZoneInfo
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 from pathlib import Path
+import re
+import shutil
+from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 from fastapi import File
@@ -11,13 +16,12 @@ from fastapi import Request
 from fastapi import UploadFile
 from fastapi.responses import Response
 from fastapi.responses import StreamingResponse
-import re
-import shutil
 
 from backend.config import settings
 from backend.channels import get_channels
 from backend.db import init_db
 from backend.jobs import create_job
+from backend.jobs import count_jobs
 from backend.jobs import get_job_by_id
 from backend.jobs import list_jobs
 from backend.jobs import rename_job
@@ -34,6 +38,28 @@ from backend import queue_store
 
 app = FastAPI()
 app.state.settings = settings
+
+_V1_LANGUAGES = [
+    {"value": "en", "label": "English"},
+    {"value": "zh", "label": "Simplified Chinese"},
+    {"value": "zh-TW", "label": "Traditional Chinese"},
+    {"value": "ja", "label": "Japanese"},
+    {"value": "ko", "label": "Korean"},
+    {"value": "fr", "label": "French"},
+    {"value": "de", "label": "German"},
+    {"value": "es", "label": "Spanish"},
+    {"value": "ru", "label": "Russian"},
+    {"value": "it", "label": "Italian"},
+    {"value": "pt", "label": "Portuguese"},
+]
+
+_SERVICE_FIELD_PLACEHOLDERS = {
+    "api_key": "Enter API key",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "api_version": "2024-06-01",
+    "domains": "science, math",
+}
 
 
 @app.get("/healthz")
@@ -105,6 +131,26 @@ def _normalize_int(value: object, field: str, *, min_value: int | None = None) -
     return parsed
 
 
+def _normalize_float(
+    value: object,
+    field: str,
+    *,
+    min_value: float | None = None,
+) -> float:
+    if value is None:
+        raise HTTPException(status_code=400, detail=f"invalid options.{field}")
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"invalid options.{field}") from exc
+    if min_value is not None and parsed < min_value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"options.{field} must be >= {min_value}",
+        )
+    return parsed
+
+
 def _normalize_enum(value: object, field: str, allowed: set[str]) -> str:
     if value is None:
         raise HTTPException(status_code=400, detail=f"invalid options.{field}")
@@ -122,6 +168,7 @@ def _validate_options(options: dict) -> dict:
     bool_fields = (
         "no_dual",
         "no_mono",
+        "ignore_cache",
         "split_short_lines",
         "skip_clean",
         "enhance_compatibility",
@@ -144,11 +191,32 @@ def _validate_options(options: dict) -> dict:
     if "qps" in options:
         options["qps"] = _normalize_int(options.get("qps"), "qps", min_value=1)
 
+    if "pool_max_workers" in options:
+        options["pool_max_workers"] = _normalize_int(
+            options.get("pool_max_workers"),
+            "pool_max_workers",
+            min_value=1,
+        )
+
+    if "term_pool_max_workers" in options:
+        options["term_pool_max_workers"] = _normalize_int(
+            options.get("term_pool_max_workers"),
+            "term_pool_max_workers",
+            min_value=1,
+        )
+
     if "max_pages_per_part" in options:
         options["max_pages_per_part"] = _normalize_int(
             options.get("max_pages_per_part"),
             "max_pages_per_part",
             min_value=0,
+        )
+
+    if "short_line_split_factor" in options:
+        options["short_line_split_factor"] = _normalize_float(
+            options.get("short_line_split_factor"),
+            "short_line_split_factor",
+            min_value=0.0,
         )
 
     if "watermark_output_mode" in options:
@@ -242,6 +310,322 @@ def _safe_job_dir(storage_root: Path, folder_name: str) -> Path:
     if root not in job_dir.parents and job_dir != root:
         raise RuntimeError("invalid job directory")
     return job_dir
+
+
+def _map_v1_status(status: str | None) -> str:
+    return {
+        "queued": "pending",
+        "running": "running",
+        "finished": "completed",
+        "failed": "failed",
+        "canceled": "cancelled",
+        "canceling": "cancelling",
+    }.get(status or "", "pending")
+
+
+def _ensure_stage(
+    stages: list[dict[str, Any]],
+    stage_map: dict[str, dict[str, Any]],
+    stage_name: str | None,
+) -> dict[str, Any] | None:
+    if not stage_name:
+        return None
+    stage = stage_map.get(stage_name)
+    if stage is None:
+        stage = {"name": stage_name, "status": "pending", "percent": 0}
+        stage_map[stage_name] = stage
+        stages.append(stage)
+    return stage
+
+
+def _extract_progress_snapshot(job_id: str, record_status: str | None) -> dict[str, Any]:
+    stages: list[dict[str, Any]] = []
+    stage_map: dict[str, dict[str, Any]] = {}
+    current_stage: str | None = None
+    overall_progress = 0
+
+    for event in EVENT_STORE.list_events(job_id):
+        event_type = event.get("type")
+        data = event.get("data") or {}
+
+        if event_type == "stage_summary":
+            stages = []
+            stage_map = {}
+            for raw_stage in data.get("stages", []):
+                stage_name = raw_stage.get("name")
+                if not stage_name:
+                    continue
+                stage = {"name": stage_name, "status": "pending", "percent": 0}
+                stages.append(stage)
+                stage_map[stage_name] = stage
+            continue
+
+        if event_type == "progress_start":
+            current_stage = data.get("stage") or current_stage
+            stage = _ensure_stage(stages, stage_map, current_stage)
+            hit_current = False
+            for item in stages:
+                if item["name"] == current_stage:
+                    item["status"] = "running"
+                    hit_current = True
+                elif not hit_current:
+                    item["status"] = "completed"
+                    item["percent"] = 100
+            if stage:
+                stage["status"] = "running"
+            if data.get("overall_progress") is not None:
+                overall_progress = int(round(float(data["overall_progress"])))
+            continue
+
+        if event_type == "progress_update":
+            if data.get("overall_progress") is not None:
+                overall_progress = int(round(float(data["overall_progress"])))
+            current_stage = data.get("stage") or current_stage
+            stage = _ensure_stage(stages, stage_map, current_stage)
+            if stage:
+                stage["status"] = "running"
+                if data.get("stage_progress") is not None:
+                    stage["percent"] = int(round(float(data["stage_progress"])))
+            continue
+
+        if event_type == "progress_end":
+            current_stage = data.get("stage") or current_stage
+            stage = _ensure_stage(stages, stage_map, current_stage)
+            if stage:
+                stage["status"] = "completed"
+                stage["percent"] = 100
+            if data.get("overall_progress") is not None:
+                overall_progress = int(round(float(data["overall_progress"])))
+            continue
+
+        if event_type == "finish":
+            overall_progress = 100
+            current_stage = None
+            for stage in stages:
+                stage["status"] = "completed"
+                stage["percent"] = 100
+
+    mapped_status = _map_v1_status(record_status)
+    if mapped_status == "completed":
+        overall_progress = 100
+        current_stage = None
+        for stage in stages:
+            stage["status"] = "completed"
+            stage["percent"] = 100
+
+    overall_progress = max(0, min(100, overall_progress))
+    return {
+        "current_stage": current_stage,
+        "current": overall_progress,
+        "total": 100,
+        "percent": overall_progress,
+        "stages": stages,
+    }
+
+
+def _build_v1_services() -> list[dict[str, Any]]:
+    channels = get_channels(app.state.settings)
+    services: list[dict[str, Any]] = []
+    for mode in ("platform", "custom"):
+        for channel in channels.get(mode, []):
+            if not channel.get("visible", True) or not channel.get("enabled", True):
+                continue
+            label = str(channel.get("label") or channel.get("id") or "")
+            display = f"{label} Platform" if mode == "platform" else label
+            fields = []
+            for field in channel.get("fields", []):
+                field_key = field.get("key")
+                if not field_key:
+                    continue
+                fields.append(
+                    {
+                        "name": field_key,
+                        "label": field.get("label") or field_key,
+                        "required": bool(field.get("required", False)),
+                        "secret": bool(field.get("secret", False)),
+                        "placeholder": _SERVICE_FIELD_PLACEHOLDERS.get(field_key, ""),
+                    }
+                )
+            services.append(
+                {
+                    "value": f"{mode}:{channel['id']}",
+                    "display": display,
+                    "source_mode": mode,
+                    "channel_id": channel["id"],
+                    "fields": fields,
+                }
+            )
+    return services
+
+
+def _build_v1_config() -> dict[str, Any]:
+    services = _build_v1_services()
+    default_service = services[0]["value"] if services else ""
+    return {
+        "product": {"name": "PDF Babel", "backend": "BabelDOC"},
+        "languages": _V1_LANGUAGES,
+        "services": services,
+        "defaults": {
+            "lang_in": "en",
+            "lang_out": "zh",
+            "service": default_service,
+        },
+        "features": {
+            "batch": True,
+            "recent_files": True,
+            "watermark_output_mode": True,
+            "glossary_output": True,
+        },
+    }
+
+
+def _select_job_file(job_id: str, file_type: str):
+    files = list_files_by_job(app.state.settings, job_id)
+    return next((item for item in files if item.type == file_type), None)
+
+
+@app.get("/v1/config")
+def v1_config():
+    return _build_v1_config()
+
+
+@app.get("/v1/status")
+def v1_status():
+    snapshot = queue_store.snapshot(app.state.settings)
+    active_jobs = len(snapshot["running"])
+    queued_jobs = len(snapshot["queued"])
+    total_jobs = count_jobs(app.state.settings)
+    return {
+        "status": "ok",
+        "active_jobs": active_jobs,
+        "queued_jobs": queued_jobs,
+        "total_jobs": total_jobs,
+        "active_tasks": active_jobs,
+        "pending_tasks": queued_jobs,
+        "total_tasks": total_jobs,
+    }
+
+
+@app.get("/v1/version")
+def v1_version():
+    try:
+        babeldoc_version = package_version("BabelDOC")
+    except PackageNotFoundError:
+        babeldoc_version = "unknown"
+    return {
+        "product": "PDF Babel",
+        "backend": "BabelDOC",
+        "api_version": "v1",
+        "babeldoc_version": babeldoc_version,
+    }
+
+
+@app.post("/v1/translate")
+async def v1_translate(
+    file: UploadFile = File(...),
+    options: str = Form(...),
+    source: str = Form(...),
+):
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="missing filename")
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="file must be a pdf")
+
+    options_obj = _parse_json(options, "options") if options else {}
+    source_obj = _parse_json(source, "source") if source else {}
+    _validate_source(source_obj)
+    _validate_options(options_obj)
+
+    if source_obj.get("mode") == "platform":
+        source_obj.pop("credentials", None)
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+
+    record = create_job(
+        app.state.settings,
+        app.state.storage["jobs"],
+        file.filename,
+        content,
+        options_obj,
+        source_obj,
+    )
+    SCHEDULER.configure(app.state.settings.max_running)
+    status = SCHEDULER.submit(record.id, app.state.settings, app.state.storage)
+    return {
+        "id": record.id,
+        "status": _map_v1_status(status),
+        "created_at": record.created_at,
+    }
+
+
+@app.get("/v1/translate/{job_id}")
+def v1_get_translation(job_id: str):
+    record = get_job_by_id(app.state.settings, job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="job not found")
+
+    progress = _extract_progress_snapshot(job_id, record.status)
+    files = list_files_by_job(app.state.settings, job_id)
+    file_types = {item.type for item in files}
+    result_files = [
+        {
+            "type": item.type,
+            "filename": item.filename,
+            "size": item.size,
+        }
+        for item in files
+        if item.type in {"mono", "dual", "glossary"}
+    ]
+
+    return {
+        "id": record.id,
+        "status": _map_v1_status(record.status),
+        "created_at": record.created_at,
+        "updated_at": record.updated_at,
+        "error": record.error,
+        "has_result": bool(file_types & {"mono", "dual"}),
+        "progress": {
+            "current": progress["current"],
+            "total": progress["total"],
+            "percent": progress["percent"],
+        },
+        "current_stage": progress["current_stage"],
+        "stages": progress["stages"],
+        "files": result_files,
+    }
+
+
+@app.post("/v1/translate/{job_id}/stop")
+def v1_stop_translation(job_id: str):
+    result = cancel_job(job_id)
+    return {
+        "id": result["job_id"],
+        "status": _map_v1_status(result["status"]),
+    }
+
+
+@app.get("/v1/translate/{job_id}/download/mono")
+def v1_download_mono(job_id: str, request: Request):
+    record = get_job_by_id(app.state.settings, job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    file_record = _select_job_file(job_id, "mono")
+    if file_record is None:
+        raise HTTPException(status_code=404, detail="mono file not found")
+    return download_file(file_record.id, request)
+
+
+@app.get("/v1/translate/{job_id}/download/dual")
+def v1_download_dual(job_id: str, request: Request):
+    record = get_job_by_id(app.state.settings, job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    file_record = _select_job_file(job_id, "dual")
+    if file_record is None:
+        raise HTTPException(status_code=404, detail="dual file not found")
+    return download_file(file_record.id, request)
 
 
 @app.get("/api/jobs/{job_id}/events")

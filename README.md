@@ -36,6 +36,7 @@ PDF scientific paper translation and bilingual comparison library.
 
 - **Online Service**: Beta version launched [Immersive Translate - BabelDOC](https://app.immersivetranslate.com/babel-doc/) Free usage quota is available; please refer to the FAQ section on the page for details.
 - **Self-deployment**: [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) support for BabelDOC, available for self-deployment + WebUI with more translation services.
+- **This repository**: PDF Babel keeps the existing BabelDOC translation backend and replaces the old frontend with a maintained fork of `PDFMathTranslate-Web` mounted as the `frontend` git submodule.
 - Provides a simple [command line interface](#getting-started).
 - Provides a [Python API](#python-api).
 - Mainly designed to be embedded into other programs, but can also be used directly for simple translation tasks.
@@ -118,6 +119,26 @@ uv run babeldoc --files example.pdf --files example2.pdf --openai --openai-model
 
 ## Advanced Options
 
+## PDF Babel Web App
+
+### Frontend architecture
+
+- The web frontend now lives in the `frontend` git submodule.
+- The submodule points to our fork of `PDFMathTranslate-Web`, so frontend changes should be committed and pushed there first, then the parent repo should update the submodule pointer.
+- The frontend UI talks to the PDF Babel backend through `/v1/*` compatibility endpoints implemented in `backend/main.py`.
+- The existing `/api/*` endpoints are still kept for our native backend workflows and operational tooling.
+
+### Clone and update
+
+If you want a working frontend checkout, clone with submodules or initialize them after cloning:
+
+```bash
+git clone --recurse-submodules <your-repo-url>
+
+# or, inside an existing clone
+git submodule update --init --recursive
+```
+
 ## Docker Images (Compose)
 
 项目提供三个镜像仓库：
@@ -136,9 +157,11 @@ uv run babeldoc --files example.pdf --files example2.pdf --openai --openai-model
 
 ### 开发流程（前后端）
 
+- 初始化/更新前端子模块：`git submodule update --init --recursive`
 - 后端本地开发：`uvicorn backend.main:app --host 127.0.0.1 --port 8000`
-- 前端本地开发：`cd frontend && npm run dev -- --host`
-- 前端与后端通过 `/api` 反向代理交互（见 `frontend/nginx.conf`）。
+- 前端本地开发：`cd frontend && npm install && npm run dev -- --host`
+- 前端默认通过 `/v1` 访问兼容层接口；Vite 开发代理同时转发 `/v1` 和 `/api` 到本地后端。
+- 生产反向代理配置位于 `deploy/frontend.nginx.conf`，`Dockerfile.frontend` 会直接复制这份配置。
 
 ### 镜像打包流程（分层基础镜像）
 
@@ -170,6 +193,7 @@ docker push ifzzh520/pdf-babel-backend:latest
 
 3) 前端发布：
 ```bash
+git submodule update --init --recursive
 docker build -f Dockerfile.frontend \
   -t ifzzh520/pdf-babel-frontend:1.0.0 \
   -t ifzzh520/pdf-babel-frontend:latest \

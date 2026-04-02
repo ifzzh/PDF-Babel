@@ -203,6 +203,15 @@ def get_job_by_id(settings: Settings, job_id: str) -> JobRecord | None:
     )
 
 
+def count_jobs(settings: Settings) -> int:
+    conn = sqlite3.connect(settings.db_path)
+    try:
+        row = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
+    finally:
+        conn.close()
+    return int(row[0] if row else 0)
+
+
 def update_job_status(
     settings: Settings,
     job_id: str,

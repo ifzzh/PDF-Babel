@@ -109,5 +109,10 @@ class JobEventStore:
             job.cond.wait(timeout=timeout)
             return [e for e in job.events if e["id"] > last_id]
 
+    def list_events(self, job_id: str) -> list[dict]:
+        job = self._ensure_job(job_id)
+        with job.cond:
+            return list(job.events)
+
 
 EVENT_STORE = JobEventStore()
