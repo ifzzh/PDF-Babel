@@ -6,7 +6,7 @@ services:
     image: ifzzh520/pdf-babel-backend:1.1.4
     environment:
       - BABELDOC_DATA_ROOT=/data
-      - BABELDOC_PLATFORM_CONFIG=/data/config/platform.json
+      - BABELDOC_PLATFORM_CONFIG=/data/config/platform-oneapi.json
       - BABELDOC_LOG_LEVEL=INFO
       - BABELDOC_TIMEZONE=Asia/Shanghai
     volumes:
@@ -18,7 +18,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    image: ifzzh520/pdf-babel-frontend:1.1.4
+    image: ifzzh520/pdf-babel-frontend:1.1.5
     ports:
       - "53921:80"
     depends_on:

@@ -497,5 +497,9 @@ const submitRename = async () => {
   }
 };
 
+defineExpose({
+  loadHistory
+});
+
 onMounted(loadHistory);
 </script>

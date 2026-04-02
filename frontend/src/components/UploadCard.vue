@@ -1,46 +1,103 @@
 <template>
-  <div 
-    class="border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer"
-    :class="[
-      isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400',
-      error ? 'border-red-500 bg-red-50' : ''
-    ]"
+  <div
+    class="upload-zone p-6"
+    :class="{
+      'active': isDragging,
+      'border-red-400 bg-red-50/50': error
+    }"
     @dragenter.prevent="isDragging = true"
     @dragover.prevent="isDragging = true"
     @dragleave.prevent="isDragging = false"
     @drop.prevent="handleDrop"
     @click="triggerFileInput"
   >
-    <input 
-      type="file" 
-      ref="fileInput" 
-      class="hidden" 
-      accept=".pdf" 
+    <input
+      type="file"
+      ref="fileInput"
+      class="hidden"
+      accept=".pdf"
       @change="handleFileSelect"
     >
-    
-    <div v-if="selectedFile" class="flex items-center justify-center space-x-2 w-full px-4">
-      <FileText class="w-8 h-8 text-blue-600 flex-shrink-0" />
-      <span class="font-medium text-gray-700 truncate max-w-[150px] md:max-w-xs" :title="selectedFile.name">{{ selectedFile.name }}</span>
-      <span class="text-sm text-gray-500 flex-shrink-0">({{ formatSize(selectedFile.size) }})</span>
-      <button @click.stop="clearFile" class="p-1 hover:bg-gray-200 rounded-full flex-shrink-0">
-        <X class="w-4 h-4 text-gray-500" />
+
+    <!-- Selected File State -->
+    <div v-if="selectedFile" class="flex items-center gap-4">
+      <!-- File icon with decorative border -->
+      <div class="w-14 h-14 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+        <svg class="w-7 h-7 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+          <polyline points="10 9 9 9 8 9"/>
+        </svg>
+      </div>
+
+      <!-- File info -->
+      <div class="flex-1 min-w-0">
+        <p class="font-medium text-ink-950 truncate" :title="selectedFile.name">
+          {{ selectedFile.name }}
+        </p>
+        <p class="text-sm text-ink-400 mt-0.5">
+          {{ formatSize(selectedFile.size) }}
+        </p>
+      </div>
+
+      <!-- Remove button -->
+      <button
+        @click.stop="clearFile"
+        class="p-2 hover:bg-paper-100 rounded-lg transition-colors shrink-0"
+      >
+        <svg class="w-5 h-5 text-ink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
       </button>
     </div>
-    
-    <div v-else>
-      <UploadCloud class="w-12 h-12 text-gray-400 mx-auto mb-3" />
-      <p class="text-gray-600 font-medium">Click or drag PDF file here to upload</p>
-      <p class="text-sm text-gray-400 mt-1">Only .pdf files are supported</p>
+
+    <!-- Empty State -->
+    <div v-else class="text-center py-4">
+      <!-- Upload icon with animation -->
+      <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-paper-100 flex items-center justify-center group-hover:bg-amber-50 transition-colors">
+        <svg
+          class="w-8 h-8 text-ink-400"
+          :class="{ 'animate-bounce': isDragging }"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+
+      <p class="font-medium text-ink-700 mb-1">
+        {{ isDragging ? 'Drop your PDF here' : 'Click to upload PDF' }}
+      </p>
+      <p class="text-sm text-ink-400">
+        or drag and drop
+      </p>
+
+      <!-- Decorative file type hint -->
+      <div class="mt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-paper-100 text-xs text-ink-400">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        PDF files only
+      </div>
     </div>
 
-    <p v-if="error" class="text-red-500 text-sm mt-2">{{ error }}</p>
+    <!-- Error message -->
+    <p v-if="error" class="text-red-600 text-sm mt-3 text-center">
+      {{ error }}
+    </p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { UploadCloud, FileText, X } from 'lucide-vue-next';
 
 const emit = defineEmits(['select']);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -58,7 +115,11 @@ const formatSize = (bytes: number) => {
 
 const validateFile = (file: File) => {
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    error.value = 'Invalid file type. Please upload a PDF.';
+    error.value = 'Please upload a PDF file';
+    return false;
+  }
+  if (file.size > 50 * 1024 * 1024) {
+    error.value = 'File size must be under 50MB';
     return false;
   }
   error.value = '';

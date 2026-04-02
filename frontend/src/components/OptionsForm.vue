@@ -1,326 +1,332 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-5">
+    <!-- Language Selection -->
     <div class="grid grid-cols-2 gap-4">
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
+        <label class="block text-sm font-medium text-ink-700 mb-2 flex items-center gap-1.5">
+          <Languages class="w-4 h-4 text-ink-400" />
           Source Language
           <InfoTooltip :text="OPTIONS_META.lang_in.desc" />
         </label>
-        <input v-model="form.lang_in" type="text" class="w-full border rounded-md px-3 py-2 bg-gray-50 text-gray-500" readonly />
-        <p class="text-xs text-gray-400 mt-1">Auto-detected (or locked to 'en' for MVP)</p>
+        <div class="input-elegant !bg-paper-100 !cursor-not-allowed flex items-center">
+          <span class="uppercase font-mono text-sm font-medium">{{ form.lang_in }}</span>
+          <span class="ml-auto text-xs text-ink-400">Auto-detected</span>
+        </div>
       </div>
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
+        <label class="block text-sm font-medium text-ink-700 mb-2 flex items-center gap-1.5">
+          <Languages class="w-4 h-4 text-ink-400" />
           Target Language
           <InfoTooltip :text="OPTIONS_META.lang_out.desc" />
         </label>
-        <select v-model="form.lang_out" class="w-full border rounded-md px-3 py-2">
-          <option value="zh">Chinese (zh)</option>
-          <option value="en">English (en)</option>
-          <option value="ja">Japanese (ja)</option>
+        <select v-model="form.lang_out" class="input-elegant">
+          <option value="zh">Chinese (中文)</option>
+          <option value="en">English</option>
+          <option value="ja">Japanese (日本語)</option>
+          <option value="ko">Korean (한국어)</option>
+          <option value="es">Spanish (Español)</option>
+          <option value="fr">French (Français)</option>
+          <option value="de">German (Deutsch)</option>
         </select>
       </div>
     </div>
 
+    <!-- Page Range -->
     <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
+      <label class="block text-sm font-medium text-ink-700 mb-2 flex items-center gap-1.5">
+        <FileStack class="w-4 h-4 text-ink-400" />
         Pages (Optional)
         <InfoTooltip :text="OPTIONS_META.pages.desc" />
       </label>
-      <input 
-        v-model="form.pages" 
-        type="text" 
-        placeholder="e.g. 1-5, 8, 11-13" 
-        class="w-full border rounded-md px-3 py-2"
+      <input
+        v-model="form.pages"
+        type="text"
+        placeholder="e.g. 1-5, 8, 11-13"
+        class="input-elegant"
       >
+      <p class="text-xs text-ink-400 mt-1.5 ml-1">Leave empty to translate all pages</p>
     </div>
 
-    <!-- Output & Watermark -->
-    <!-- Output & Watermark -->
-    <BaseAccordion title="Output & Watermark" :default-open="true">
-      <div class="space-y-4">
+    <!-- Accordion Sections -->
+    <div class="space-y-3 pt-2">
+      <!-- Output & Watermark -->
+      <BaseAccordion title="Output Settings" :default-open="true">
+        <div class="space-y-4 pt-1">
           <!-- PDF Types -->
           <div>
-              <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">PDF Types</h4>
-              <div class="flex flex-wrap gap-3">
-                  <BasePillOption 
-                      v-model="form.no_dual" 
-                      label="No Dual PDF" 
-                      :desc="OPTIONS_META.no_dual.desc" 
-                  />
-                  <BasePillOption 
-                      v-model="form.no_mono" 
-                      label="No Mono PDF" 
-                      :desc="OPTIONS_META.no_mono.desc" 
-                  />
-                  <BasePillOption 
-                      v-model="form.only_include_translated_page" 
-                      label="Only Translated Pages" 
-                      :desc="OPTIONS_META.only_include_translated_page.desc" 
-                  />
-              </div>
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Output Format</h4>
+            <div class="flex flex-wrap gap-2">
+              <BasePillOption
+                v-model="form.no_dual"
+                label="Skip Dual PDF"
+                :desc="OPTIONS_META.no_dual.desc"
+              />
+              <BasePillOption
+                v-model="form.no_mono"
+                label="Skip Mono PDF"
+                :desc="OPTIONS_META.no_mono.desc"
+              />
+              <BasePillOption
+                v-model="form.only_include_translated_page"
+                label="Translated Pages Only"
+                :desc="OPTIONS_META.only_include_translated_page.desc"
+              />
+            </div>
           </div>
-
-          <!-- Separator -->
-          <div class="border-t border-gray-200"></div>
 
           <!-- Watermark -->
+          <div class="pt-3 border-t border-paper-100">
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <Stamp class="w-3.5 h-3.5" />
+              Watermark
+              <InfoTooltip :text="OPTIONS_META.watermark_output_mode.desc" />
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              <BasePillRadio
+                v-model="form.watermark_output_mode"
+                value="no_watermark"
+                label="Clean"
+              />
+              <BasePillRadio
+                v-model="form.watermark_output_mode"
+                value="watermarked"
+                label="With Watermark"
+              />
+            </div>
+          </div>
+        </div>
+      </BaseAccordion>
+
+      <!-- Performance & Split -->
+      <BaseAccordion title="Performance" :default-open="false">
+        <div class="space-y-4 pt-1">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                QPS Limit
+                <InfoTooltip :text="OPTIONS_META.qps.desc" />
+              </label>
+              <input
+                v-model.number="form.qps"
+                type="number"
+                min="1"
+                placeholder="Default: 4"
+                class="input-elegant"
+              >
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                Max Pages / Part
+                <InfoTooltip :text="OPTIONS_META.max_pages_per_part.desc" />
+              </label>
+              <input
+                v-model.number="form.max_pages_per_part"
+                type="number"
+                min="1"
+                placeholder="No Split"
+                class="input-elegant"
+              >
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 pt-2 border-t border-paper-100">
+            <div>
+              <label class="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                Workers
+                <InfoTooltip :text="OPTIONS_META.pool_max_workers.desc" />
+              </label>
+              <input
+                v-model.number="form.pool_max_workers"
+                type="number"
+                min="1"
+                placeholder="Auto"
+                class="input-elegant"
+              >
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2 flex items-center gap-1">
+                Term Workers
+                <InfoTooltip :text="OPTIONS_META.term_pool_max_workers.desc" />
+              </label>
+              <input
+                v-model.number="form.term_pool_max_workers"
+                type="number"
+                min="1"
+                placeholder="Auto"
+                class="input-elegant"
+              >
+            </div>
+          </div>
+        </div>
+      </BaseAccordion>
+
+      <!-- Advanced Options -->
+      <BaseAccordion title="Advanced Options" :default-open="false">
+        <div class="space-y-5 pt-1">
+          <!-- Pre-processing -->
           <div>
-              <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-                   Watermark
-                   <InfoTooltip :text="OPTIONS_META.watermark_output_mode.desc" />
-              </h4>
-              <div class="flex flex-wrap gap-3">
-                  <BasePillRadio 
-                      v-model="form.watermark_output_mode" 
-                      value="no_watermark" 
-                      label="No Watermark" 
-                  />
-                  <BasePillRadio 
-                      v-model="form.watermark_output_mode" 
-                      value="watermarked" 
-                      label="Watermarked" 
-                  />
-              </div>
-          </div>
-      </div>
-    </BaseAccordion>
-
-    <!-- Performance & Split -->
-    <!-- Performance & Split -->
-    <BaseAccordion title="Performance & Split" :default-open="false">
-      <div class="space-y-4">
-          <!-- QPS & Split -->
-          <div class="grid grid-cols-2 gap-4">
-              <div>
-                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                      QPS Limit
-                      <InfoTooltip :text="OPTIONS_META.qps.desc" />
-                  </label>
-                  <input 
-                      v-model.number="form.qps" 
-                      type="number" 
-                      min="1"
-                      placeholder="Default: 4"
-                      class="w-full border rounded-md px-3 py-2 text-sm"
-                  >
-              </div>
-              <div>
-                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                      Max Pages / Part
-                      <InfoTooltip :text="OPTIONS_META.max_pages_per_part.desc" />
-                  </label>
-                  <input 
-                      v-model.number="form.max_pages_per_part" 
-                      type="number" 
-                      min="1"
-                      placeholder="No Split"
-                      class="w-full border rounded-md px-3 py-2 text-sm"
-                  >
-              </div>
-          </div>
-
-          <!-- Separator -->
-          <div class="border-t border-gray-200"></div>
-
-          <!-- Thread Pools -->
-          <div class="grid grid-cols-2 gap-4">
-              <div>
-                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                      Pool Workers
-                      <InfoTooltip :text="OPTIONS_META.pool_max_workers.desc" />
-                  </label>
-                  <input 
-                      v-model.number="form.pool_max_workers" 
-                      type="number" 
-                      min="1"
-                      placeholder="Auto"
-                      class="w-full border rounded-md px-3 py-2 text-sm"
-                  >
-              </div>
-              <div>
-                  <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                      Term Pool Workers
-                      <InfoTooltip :text="OPTIONS_META.term_pool_max_workers.desc" />
-                  </label>
-                  <input 
-                      v-model.number="form.term_pool_max_workers" 
-                      type="number" 
-                      min="1"
-                      placeholder="Auto"
-                      class="w-full border rounded-md px-3 py-2 text-sm"
-                  >
-              </div>
-          </div>
-      </div>
-    </BaseAccordion>
-
-    <!-- Advanced Options -->
-    <BaseAccordion title="Advanced Options" :default-open="false">
-      <div class="space-y-4">
-        
-        <!-- Pre-processing -->
-        <div>
-            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Pre-processing</h4>
-            <div class="flex flex-wrap gap-3">
-                <BasePillOption 
-                  v-model="form.skip_clean" 
-                  label="Skip Clean" 
-                  :desc="OPTIONS_META.skip_clean.desc" 
-                />
-                <BasePillOption 
-                  v-model="form.enhance_compatibility" 
-                  label="Enhance Compatibility" 
-                  :desc="OPTIONS_META.enhance_compatibility.desc" 
-                />
-                 <BasePillOption 
-                  v-model="form.skip_scanned_detection" 
-                  label="Skip Scanned Detection" 
-                  :desc="OPTIONS_META.skip_scanned_detection.desc" 
-                />
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <Wand2 class="w-3.5 h-3.5" />
+              Pre-processing
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              <BasePillOption
+                v-model="form.skip_clean"
+                label="Skip Clean"
+                :desc="OPTIONS_META.skip_clean.desc"
+              />
+              <BasePillOption
+                v-model="form.enhance_compatibility"
+                label="Enhance Compatibility"
+                :desc="OPTIONS_META.enhance_compatibility.desc"
+              />
+              <BasePillOption
+                v-model="form.skip_scanned_detection"
+                label="Skip Scan Detection"
+                :desc="OPTIONS_META.skip_scanned_detection.desc"
+              />
             </div>
-        </div>
+          </div>
 
-        <!-- Compatibility -->
-        <div>
-            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Compatibility</h4>
-            <div class="flex flex-wrap gap-3">
-                <BasePillOption 
-                  v-model="form.disable_rich_text_translate" 
-                  label="Disable Rich Text" 
-                  :desc="OPTIONS_META.disable_rich_text_translate.desc" 
-                />
-                <BasePillOption 
-                  v-model="form.disable_same_text_fallback" 
-                  label="Disable Fallback" 
-                  :desc="OPTIONS_META.disable_same_text_fallback.desc" 
-                />
-            </div>
-        </div>
-
-        <!-- Separator -->
-        <div class="border-t border-gray-200"></div>
-
-        <!-- Typography & Formula -->
-        <div>
-            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Typography & Formula</h4>
+          <!-- Typography & Formula -->
+          <div class="pt-4 border-t border-paper-100">
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <Type class="w-3.5 h-3.5" />
+              Typography & Formula
+            </h4>
             <div class="space-y-3">
-                <!-- Primary Font Family -->
-                <div>
-                   <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                       Primary Font Family
-                       <InfoTooltip :text="OPTIONS_META.primary_font_family.desc" />
-                   </label>
-                   <select v-model="form.primary_font_family" class="w-full border rounded-md px-3 py-2 text-sm bg-white">
-                       <option :value="null">Auto (Default)</option>
-                       <option value="serif">Serif</option>
-                       <option value="sans-serif">Sans-serif</option>
-                       <option value="script">Script</option>
-                   </select>
-                </div>
-                
-                <!-- Formula Hint -->
-                <div class="flex flex-wrap gap-3">
-                    <BasePillOption 
-                      v-model="form.add_formula_placehold_hint" 
-                      label="Add Formula Hint" 
-                      :desc="OPTIONS_META.add_formula_placehold_hint.desc" 
-                    />
-                </div>
+              <div>
+                <label class="block text-xs font-medium text-ink-600 mb-2">
+                  Primary Font Family
+                  <InfoTooltip :text="OPTIONS_META.primary_font_family.desc" />
+                </label>
+                <select v-model="form.primary_font_family" class="input-elegant !py-2">
+                  <option :value="null">Auto (Default)</option>
+                  <option value="serif">Serif</option>
+                  <option value="sans-serif">Sans-serif</option>
+                  <option value="script">Script</option>
+                </select>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <BasePillOption
+                  v-model="form.add_formula_placehold_hint"
+                  label="Formula Hint"
+                  :desc="OPTIONS_META.add_formula_placehold_hint.desc"
+                />
+                <BasePillOption
+                  v-model="form.disable_rich_text_translate"
+                  label="Disable Rich Text"
+                  :desc="OPTIONS_META.disable_rich_text_translate.desc"
+                />
+              </div>
             </div>
-        </div>
+          </div>
 
-        <!-- Separator -->
-        <div class="border-t border-gray-200"></div>
-
-        <!-- Layout & OCR -->
-        <div>
-            <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Layout & OCR</h4>
-            <div class="flex flex-wrap gap-3 items-center">
-                 <BasePillOption 
-                  v-model="form.split_short_lines" 
-                  label="Split Short Lines" 
-                  :desc="OPTIONS_META.split_short_lines.desc" 
-                />
-                 <BasePillOption 
-                  v-model="form.ocr_workaround" 
-                  label="OCR Workaround" 
-                  :desc="OPTIONS_META.ocr_workaround.desc" 
-                />
-                 <BasePillOption 
-                  v-model="form.auto_enable_ocr_workaround" 
-                  label="Auto Enable OCR" 
-                  :desc="OPTIONS_META.auto_enable_ocr_workaround.desc" 
-                />
-                
-                <!-- Short Line Param integrated here or next line -->
-                <div class="flex items-center gap-2 ml-2 pl-2 border-l border-gray-200">
-                    <span class="text-xs text-gray-500 font-medium">Split Factor</span>
-                    <InfoTooltip :text="OPTIONS_META.short_line_split_factor.desc" />
-                    <input type="number" step="0.1" v-model.number="form.short_line_split_factor" class="w-16 border rounded px-1 py-0.5 text-right text-xs">
-                </div>
+          <!-- Layout & OCR -->
+          <div class="pt-4 border-t border-paper-100">
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <Scan class="w-3.5 h-3.5" />
+              Layout & OCR
+            </h4>
+            <div class="flex flex-wrap gap-2 items-center">
+              <BasePillOption
+                v-model="form.split_short_lines"
+                label="Split Short Lines"
+                :desc="OPTIONS_META.split_short_lines.desc"
+              />
+              <BasePillOption
+                v-model="form.ocr_workaround"
+                label="OCR Fix"
+                :desc="OPTIONS_META.ocr_workaround.desc"
+              />
+              <BasePillOption
+                v-model="form.auto_enable_ocr_workaround"
+                label="Auto OCR"
+                :desc="OPTIONS_META.auto_enable_ocr_workaround.desc"
+              />
             </div>
-        </div>
+            <div v-if="form.split_short_lines" class="mt-3 flex items-center gap-3 pl-2 border-l-2 border-amber-200">
+              <span class="text-xs text-ink-500 font-medium">Split Factor</span>
+              <input
+                type="number"
+                step="0.1"
+                v-model.number="form.short_line_split_factor"
+                class="w-20 input-elegant !py-1"
+              >
+            </div>
+          </div>
 
-        <!-- Separator -->
-        <div class="border-t border-gray-200"></div>
+          <!-- Extraction -->
+          <div class="pt-4 border-t border-paper-100">
+            <h4 class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <BookOpen class="w-3.5 h-3.5" />
+              Glossary
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              <BasePillOption
+                v-model="form.auto_extract_glossary"
+                label="Auto Extract"
+                :desc="OPTIONS_META.auto_extract_glossary.desc"
+              />
+              <BasePillOption
+                v-model="form.save_auto_extracted_glossary"
+                label="Save CSV"
+                :desc="OPTIONS_META.save_auto_extracted_glossary.desc"
+              />
+            </div>
+          </div>
 
-        <!-- Extraction -->
-        <div>
-             <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Content</h4>
-             <div class="flex flex-wrap gap-3">
-                 <BasePillOption 
-                  v-model="form.auto_extract_glossary" 
-                  label="Auto Extract Glossary" 
-                  :desc="OPTIONS_META.auto_extract_glossary.desc" 
-                />
-                 <BasePillOption 
-                  v-model="form.save_auto_extracted_glossary" 
-                  label="Save Glossary CSV" 
-                  :desc="OPTIONS_META.save_auto_extracted_glossary.desc" 
-                />
-             </div>
+          <!-- Custom Prompt -->
+          <div class="pt-4 border-t border-paper-100">
+            <label class="block text-xs font-medium text-ink-600 mb-2 flex items-center gap-1">
+              Custom System Prompt
+              <InfoTooltip :text="OPTIONS_META.custom_system_prompt.desc" />
+            </label>
+            <textarea
+              v-model="form.custom_system_prompt"
+              class="input-elegant !font-mono text-xs"
+              rows="3"
+              placeholder="Enter custom system prompt..."
+            />
+          </div>
         </div>
+      </BaseAccordion>
 
-        <!-- Prompt -->
-        <div class="pt-2 border-t border-gray-200">
-           <label class="block text-xs font-medium text-gray-600 mb-1 flex items-center gap-1">
-             Custom System Prompt
-             <InfoTooltip :text="OPTIONS_META.custom_system_prompt.desc" />
-           </label>
-           <textarea v-model="form.custom_system_prompt" class="w-full text-xs border rounded p-2" rows="2" placeholder="Start with..."></textarea>
+      <!-- Debug & Experimental -->
+      <BaseAccordion title="Debug Options" :default-open="false">
+        <div class="space-y-4 pt-1">
+          <div class="p-4 rounded-lg bg-amber-50/50 border border-amber-200">
+            <h4 class="text-xs font-semibold text-rust-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <AlertTriangle class="w-3.5 h-3.5" />
+              Development Only
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              <BasePillOption
+                v-model="form.skip_translation"
+                label="Skip Translation"
+                :desc="OPTIONS_META.skip_translation.desc"
+              />
+              <BasePillOption
+                v-model="form.only_parse_generate_pdf"
+                label="Parse Only"
+                :desc="OPTIONS_META.only_parse_generate_pdf.desc"
+              />
+            </div>
+            <p class="text-xs text-ink-400 mt-3 italic">
+              These options bypass core translation pipeline steps for testing purposes.
+            </p>
+          </div>
         </div>
-      </div>
-    </BaseAccordion>
-
-    <!-- Debug & Experimental -->
-    <BaseAccordion title="Advanced (Experimental)" :default-open="false">
-      <div class="space-y-4">
-        <div>
-           <h4 class="text-xs font-bold text-red-400 uppercase tracking-wider mb-2">Phase 4 Options</h4>
-           <div class="flex flex-wrap gap-3">
-               <BasePillOption 
-                  v-model="form.skip_translation" 
-                  label="Skip Translation" 
-                  :desc="OPTIONS_META.skip_translation.desc" 
-                />
-               <BasePillOption 
-                  v-model="form.only_parse_generate_pdf" 
-                  label="Only Parse & Generate" 
-                  :desc="OPTIONS_META.only_parse_generate_pdf.desc" 
-                />
-           </div>
-           <p class="text-xs text-gray-400 mt-2 italic">
-             Note: These options significantly reduce the translation pipeline steps.
-           </p>
-        </div>
-      </div>
-    </BaseAccordion>
+      </BaseAccordion>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { reactive, watch } from 'vue';
+import {
+  Languages, FileStack, Stamp, Wand2, Type, Scan, BookOpen, AlertTriangle
+} from 'lucide-vue-next';
 import InfoTooltip from './InfoTooltip.vue';
 import BasePillOption from './BasePillOption.vue';
 import BasePillRadio from './BasePillRadio.vue';
@@ -328,57 +334,50 @@ import BaseAccordion from './BaseAccordion.vue';
 
 const emit = defineEmits(['update:options']);
 
-// Descriptions from docs/design/options-coverage.md
 const OPTIONS_META = {
-    lang_in: { desc: "源语言代码（如 en）", default: "en" },
-    lang_out: { desc: "目标语言代码（如 zh）", default: "zh" },
-    pages: { desc: "指定翻译页码范围，格式如 1,2,1-,-3,3-5", default: "" },
-    
-    // Output & Watermark
-    no_dual: { desc: "不输出双语 PDF", default: false },
-    no_mono: { desc: "不输出单语 PDF", default: false },
-    watermark_output_mode: { desc: "水印输出模式：watermarked / no_watermark / both", default: "no_watermark" },
-    only_include_translated_page: { desc: "仅输出翻译页（仅在指定 pages 时生效）", default: false },
+  lang_in: { desc: "Source language code (e.g. en)", default: "en" },
+  lang_out: { desc: "Target language code (e.g. zh)", default: "zh" },
+  pages: { desc: "Specify page ranges like 1,2,1-,-3,3-5", default: "" },
 
-    // Advanced
-    skip_clean: { desc: "跳过 PDF 清理步骤", default: false },
-    enhance_compatibility: { desc: "兼容性增强（等同 skip_clean + dual_translate_first + disable_rich_text_translate）", default: false },
-    disable_rich_text_translate: { desc: "禁用富文本翻译（提高兼容性）", default: false },
-    disable_same_text_fallback: { desc: "禁用“译文等于原文时回退”逻辑", default: false },
-    primary_font_family: { desc: "覆盖译文主字体族（serif / sans-serif / script）", default: null },
-    add_formula_placehold_hint: { desc: "添加公式占位提示（不推荐，可能影响质量）", default: false },
-    split_short_lines: { desc: "强制拆分短行（可能影响排版/稳定性）", default: false },
-    short_line_split_factor: { desc: "短行拆分阈值系数（页内行长中位数 × 系数）", default: 0.8 },
-    skip_scanned_detection: { desc: "跳过扫描检测（非扫描文档更快）", default: false },
-    ocr_workaround: { desc: "OCR workaround（实验性，给文本加背景）", default: false },
-    auto_enable_ocr_workaround: { desc: "自动启用 OCR workaround（重扫描文档）", default: false },
-    auto_extract_glossary: { desc: "自动抽取术语", default: true },
-    save_auto_extracted_glossary: { desc: "保存自动术语 CSV 到输出目录", default: true },
-    custom_system_prompt: { desc: "自定义系统提示词", default: "" },
+  no_dual: { desc: "Don't output bilingual PDF", default: false },
+  no_mono: { desc: "Don't output monolingual PDF", default: false },
+  watermark_output_mode: { desc: "Watermark mode: watermarked / no_watermark / both", default: "no_watermark" },
+  only_include_translated_page: { desc: "Only output translated pages (when pages specified)", default: false },
 
-    // Performance & Split
-    qps: { desc: "翻译服务 QPS 限制（速率）", default: 4 },
-    max_pages_per_part: { desc: "分片翻译时每片最大页数（不设则不分片）", default: null },
-    pool_max_workers: { desc: "内部任务池最大线程数（默认随 QPS）", default: null },
-    term_pool_max_workers: { desc: "术语抽取线程池最大线程数（默认随 pool_max_workers）", default: null },
+  skip_clean: { desc: "Skip PDF cleaning step", default: false },
+  enhance_compatibility: { desc: "Enhance compatibility (skip_clean + dual_translate_first + disable_rich_text)", default: false },
+  disable_rich_text_translate: { desc: "Disable rich text translation (better compatibility)", default: false },
+  disable_same_text_fallback: { desc: "Disable fallback when translation equals source", default: false },
+  primary_font_family: { desc: "Override font family (serif / sans-serif / script)", default: null },
+  add_formula_placehold_hint: { desc: "Add formula placeholder hint (not recommended)", default: false },
+  split_short_lines: { desc: "Force split short lines (may affect layout)", default: false },
+  short_line_split_factor: { desc: "Short line split threshold factor", default: 0.8 },
+  skip_scanned_detection: { desc: "Skip scanned document detection (faster for non-scanned)", default: false },
+  ocr_workaround: { desc: "OCR workaround (experimental, adds background to text)", default: false },
+  auto_enable_ocr_workaround: { desc: "Auto-enable OCR for heavily scanned documents", default: false },
+  auto_extract_glossary: { desc: "Auto-extract terminology", default: true },
+  save_auto_extracted_glossary: { desc: "Save glossary CSV to output directory", default: true },
+  custom_system_prompt: { desc: "Custom system prompt for translation", default: "" },
 
-    // Phase 4 - Debug
-    skip_translation: { desc: "跳过 Translate Paragraphs；同时会自动关闭术语抽取", default: false },
-    only_parse_generate_pdf: { desc: "只解析并生成 PDF，不做翻译；会移除大量阶段", default: false },
+  qps: { desc: "Translation service QPS limit", default: 4 },
+  max_pages_per_part: { desc: "Max pages per part for split translation", default: null },
+  pool_max_workers: { desc: "Internal task pool max threads", default: null },
+  term_pool_max_workers: { desc: "Term extraction thread pool size", default: null },
+
+  skip_translation: { desc: "Skip translation phase (for testing)", default: false },
+  only_parse_generate_pdf: { desc: "Parse and generate PDF only, no translation", default: false },
 };
 
 const form = reactive({
   lang_in: 'en',
   lang_out: 'zh',
   pages: '',
-  
-  // Output & Watermark
+
   no_dual: false,
   no_mono: false,
   watermark_output_mode: 'no_watermark',
   only_include_translated_page: false,
 
-  // Advanced defaults
   skip_clean: false,
   enhance_compatibility: false,
   disable_rich_text_translate: false,
@@ -393,33 +392,30 @@ const form = reactive({
   auto_extract_glossary: true,
   save_auto_extracted_glossary: true,
   custom_system_prompt: '',
-  
-  // Performance
+
   qps: 4,
   max_pages_per_part: null,
-  pool_max_workers: null, // Auto
-  term_pool_max_workers: null, // Auto
+  pool_max_workers: null,
+  term_pool_max_workers: null,
 
-  // Debug
   skip_translation: false,
   only_parse_generate_pdf: false,
 });
 
-// Mutual exclusion for no_dual / no_mono
+// Mutual exclusion
 watch(() => form.no_dual, (val) => {
-    if (val) form.no_mono = false;
+  if (val) form.no_mono = false;
 });
 watch(() => form.no_mono, (val) => {
-    if (val) form.no_dual = false;
+  if (val) form.no_dual = false;
 });
 
 watch(form, (newVal) => {
-  // Filter out null/undefined/empty string options to avoid sending invalid values
   const cleanOptions: Record<string, any> = {};
   for (const [key, value] of Object.entries(newVal)) {
-      if (value !== null && value !== undefined && value !== '') {
-          cleanOptions[key] = value;
-      }
+    if (value !== null && value !== undefined && value !== '') {
+      cleanOptions[key] = value;
+    }
   }
   emit('update:options', cleanOptions);
 }, { deep: true, immediate: true });

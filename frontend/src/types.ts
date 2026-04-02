@@ -16,6 +16,7 @@ export interface ChannelField {
     label: string;
     required: boolean;
     secret: boolean;
+    placeholder?: string;
 }
 
 export interface Channel {
